@@ -1,219 +1,145 @@
-# FileFlow — Modern File Sharing System
+# FileFlow
 
-FileFlow is a modern, full-stack file-sharing application inspired by WeTransfer and Linear. Built with a **Go (Gin)** REST backend, **SQLite** persistence, local filesystem storage, and a **React + Vite + Tailwind CSS** dark-themed dashboard, FileFlow lets users upload files, generate unique UUID-based sharing links, track downloads, search and filter assets, and manage storage securely.
+FileFlow is a self-hosted file-sharing system built with Go, Gin, SQLite, React, and Vite. Users get a private file workspace, authenticated management APIs, and public expiring share links.
 
----
+![Illustrative FileFlow dashboard preview](docs/screenshots/dashboard-preview.svg)
 
-## Tech Stack
+> The image above is an illustrative UI preview. Real data and account limits are loaded from your FileFlow instance.
 
-### Backend
-- **Language:** Go
-- **Web Framework:** Gin (`github.com/gin-gonic/gin`)
-- **Database:** SQLite (`modernc.org/sqlite`, pure Go driver — no C compiler required)
-- **Identifiers:** UUID v4 (`github.com/google/uuid`)
-- **Configuration:** Environment variables + `.env` (`github.com/joho/godotenv`)
+## Features
 
-### Frontend
-- **Library:** React 19 (JavaScript)
-- **Build Tool:** Vite 6
-- **Styling:** Tailwind CSS v4 (`@tailwindcss/vite`)
-- **Routing:** React Router DOM v7
-- **Icons:** Lucide React
-- **HTTP Client:** Axios (with real-time upload progress tracking)
+- **Accounts and sessions:** Registration and login with bcrypt password hashes, signed HS256 JWTs, and HTTP-only, SameSite cookies.
+- **Private file management:** File list, search, filters, details, downloads, and deletion are scoped to the signed-in user. Public share routes remain accessible without an account.
+- **Safe uploads:** Extension allowlist, actual MIME/signature checks, executable signature checks, JSON/XML/SVG validation, Office archive structure checks, sanitized names, and storage paths isolated from user filenames.
+- **Quotas:** Configurable per-file and total per-user storage limits. Limits are enforced by the backend, including concurrent uploads.
+- **Expiration:** New files receive a configured expiration time. Expired shares are unavailable immediately; a cleanup worker removes expired records and stored files at startup and on a schedule.
+- **Rate limits:** Per-client-IP limits for authentication, uploads, and downloads. Forwarded IP headers are not trusted.
+- **Existing dashboard:** Search, categories, sorting, storage analytics, transfer queue, share links, deletion confirmation, and health/settings remain available.
+- **CI:** GitHub Actions runs all Go tests and builds the frontend on pushes to `main` and pull requests.
 
-### Storage
-- **File Content:** Local filesystem inside `backend/uploads/` using randomized UUID filenames
-- **Metadata:** SQLite database (`backend/fileflow.db`) with automatic schema initialization
+## Screenshot
 
----
+The committed SVG is a design preview, not a capture of a running deployment. To see the live UI, follow the setup below, register an account, and open the dashboard.
 
-## Core Features
+## Requirements
 
-- **Drag & Drop + Multi-File Uploads:** Queue multiple files up to **100 MB per file** with live per-file progress bars, size/extension previews, and instant Copy Link actions.
-- **Unique UUID Sharing Links:** Every uploaded file automatically receives a unique UUID `share_token` and shareable `/share/:token` download page.
-- **Safe File Downloads:** Downloads preserve original filenames (`Content-Disposition: attachment`), serve safe MIME types, increment download counters atomically, and handle missing/deleted files gracefully.
-- **Management Dashboard:** Dark-themed Linear-inspired interface with live stats (Total Files, Storage Used, Total Downloads, Shared Files), grid/list views, file details modal, share modal, delete confirmation modal, and toast notifications.
-- **Search, Filtering & Sorting:** Search by filename/extension, filter by category (`Images`, `Documents`, `Videos`, `Audio`, `Archives`, `Data & Config`, `Other`), and sort by date, size, alphabetical name, or download count.
-- **Security Controls:** Filename sanitization, path/directory traversal prevention, extension allowlist & executable blocklist, magic-byte inspection (PE/ELF/Mach-O/shebang detection), backend-enforced 100 MB stream limit, and `X-Content-Type-Options: nosniff` + sandboxed `Content-Security-Policy` headers on downloads.
+- Go 1.24+
+- Node.js 20+ and npm
 
----
+## Local setup (Windows PowerShell)
 
-## Project Structure
+### 1. Configure the backend
 
-```text
-FileFlow/
-├── backend/
-│   ├── config/
-│   │   └── config.go            # Environment configuration loader
-│   ├── database/
-│   │   ├── db.go                # SQLite connection & auto-migration
-│   │   └── file_repository.go   # SQL queries for CRUD, search, filter, stats
-│   ├── handlers/
-│   │   ├── file_handler.go      # Upload, list, details, download, delete endpoints
-│   │   ├── health_handler.go    # /api/health readiness endpoint
-│   │   └── share_handler.go     # Public /api/share/:token endpoints
-│   ├── middleware/
-│   │   ├── cors.go              # Configurable CORS middleware
-│   │   └── security.go          # Baseline HTTP security headers
-│   ├── models/
-│   │   └── file.go              # Request/response & DB record structs
-│   ├── services/
-│   │   └── file_service.go      # Business logic & atomic disk/DB coordination
-│   ├── utils/
-│   │   └── security.go          # Filename sanitization, MIME/magic validation, path safety
-│   ├── uploads/                 # Dedicated local file storage directory
-│   ├── .env.example             # Sample backend environment configuration
-│   ├── go.mod
-│   └── main.go                  # Gin server entrypoint
-├── frontend/
-│   ├── public/
-│   │   └── favicon.svg
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── FileList.jsx
-│   │   │   ├── FileTypeIcon.jsx
-│   │   │   ├── Header.jsx
-│   │   │   ├── Modals.jsx
-│   │   │   ├── Sidebar.jsx
-│   │   │   ├── StatsCards.jsx
-│   │   │   ├── ToastContainer.jsx
-│   │   │   └── UploadZone.jsx
-│   │   ├── hooks/
-│   │   │   ├── useFiles.js
-│   │   │   └── useToast.jsx
-│   │   ├── pages/
-│   │   │   ├── AllFilesPage.jsx
-│   │   │   ├── OverviewPage.jsx
-│   │   │   ├── SettingsPage.jsx
-│   │   │   ├── ShareDownloadPage.jsx
-│   │   │   ├── SharedFilesPage.jsx
-│   │   │   └── StoragePage.jsx
-│   │   ├── services/
-│   │   │   └── api.js           # Axios API client
-│   │   ├── utils/
-│   │   │   └── formatters.js    # Size/date formatting & client validation
-│   │   ├── App.jsx
-│   │   ├── index.css
-│   │   └── main.jsx
-│   ├── .env.example
-│   ├── index.html
-│   ├── package.json
-│   └── vite.config.js
-├── .gitignore
-└── README.md
+```powershell
+cd backend
+Copy-Item .env.example .env
 ```
 
----
+Set a unique JWT signing secret of at least 32 characters in `backend/.env`. Generate a cryptographically random value in PowerShell:
 
-## Prerequisites
-
-- **Go** 1.24 or later (`go version`)
-- **Node.js** 18+ and **npm** (`node -v`, `npm -v`)
-
----
-
-## Environment Configuration
-
-### Backend (`backend/.env`)
-Copy `backend/.env.example` to `backend/.env` if you want to customize defaults:
-
-```env
-PORT=8080
-UPLOAD_DIR=./uploads
-DB_PATH=./fileflow.db
-MAX_FILE_SIZE_MB=100
-CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-FRONTEND_URL=http://localhost:5173
-GIN_MODE=debug
+```powershell
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+[Convert]::ToBase64String($bytes)
 ```
 
-### Frontend (`frontend/.env`)
-Copy `frontend/.env.example` to `frontend/.env` if your backend runs on a non-default URL:
+Paste the printed value after `JWT_SECRET=` in `.env`. Do not commit `.env` or reuse the sample secret. The backend refuses to start without a sufficiently long secret.
 
-```env
-VITE_API_BASE_URL=http://localhost:8080
-```
+Run the API:
 
----
-
-## Installation & Running (Windows CMD)
-
-Open **two separate Windows Command Prompt (CMD)** terminals.
-
-### Terminal 1 — Backend (Go + SQLite)
-
-```cmd
-cd FileFlow\backend
-copy .env.example .env
-go mod tidy
+```powershell
+go mod download
 go run .
 ```
 
-The backend API will start at `http://localhost:8080`, automatically create `fileflow.db`, and ensure the `uploads` directory exists.
+The API listens on `http://localhost:8080`. SQLite and the upload directory are created automatically. The first account created after upgrading claims any pre-authentication files, preserving the existing local vault.
 
-### Terminal 2 — Frontend (React + Vite)
+### 2. Configure and run the frontend
 
-```cmd
-cd FileFlow\frontend
-copy .env.example .env
-npm install
+In another PowerShell window:
+
+```powershell
+cd frontend
+Copy-Item .env.example .env
+npm ci
 npm run dev
 ```
 
-The frontend dashboard will open at `http://localhost:5173`.
+Open `http://localhost:5173`, create an account, and manage files from the dashboard. For production, serve the frontend and API over HTTPS and set `COOKIE_SECURE=true`.
 
----
+### Configuration
 
-## REST API Documentation
+Backend settings live in `backend/.env`:
 
-Base URL: `http://localhost:8080/api`
+| Variable | Default | Description |
+|---|---:|---|
+| `PORT` | `8080` | HTTP listen port |
+| `UPLOAD_DIR` | `./uploads` | File storage directory |
+| `DB_PATH` | `./fileflow.db` | SQLite database file |
+| `MAX_FILE_SIZE_MB` | `100` | Absolute server upload ceiling |
+| `USER_MAX_FILE_SIZE_MB` | `100` | Per-account maximum file size; capped by the server ceiling |
+| `USER_MAX_STORAGE_MB` | `1024` | Per-account active storage quota |
+| `FILE_EXPIRATION_HOURS` | `720` | Lifetime of new files and public share links; `0` disables expiration |
+| `CLEANUP_INTERVAL_MINUTES` | `15` | Expired-file cleanup cadence |
+| `JWT_SECRET` | required | Private signing secret, at least 32 characters |
+| `JWT_TOKEN_LIFETIME_HOURS` | `24` | Session lifetime |
+| `COOKIE_SECURE` | `false` | Set `true` when the API is served over HTTPS |
+| `AUTH_RATE_LIMIT_PER_MINUTE` | `10` | Registration/login/logout requests per client IP and route |
+| `UPLOAD_RATE_LIMIT_PER_MINUTE` | `30` | Upload requests per client IP |
+| `DOWNLOAD_RATE_LIMIT_PER_MINUTE` | `120` | Direct and public-share download/info requests per client IP |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Explicit origins; wildcard is rejected because auth uses cookies |
+| `FRONTEND_URL` | `http://localhost:5173` | Base URL used when constructing share URLs |
+| `GIN_MODE` | `debug` | Gin mode (`debug`, `release`, or `test`) |
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/health` | Returns API, SQLite database, and storage readiness plus max upload limit |
-| `POST` | `/api/files/upload` | Multipart upload (`files` field); validates type/size (max 100 MB), stores file, returns metadata & share URL |
-| `GET` | `/api/files` | Lists files with query params: `search`, `type` (`all`, `images`, `documents`, `videos`, `audio`, `archives`, `code`, `other`), `sort` (`date`, `size`, `name`, `downloads`), `order` (`asc`, `desc`) |
-| `GET` | `/api/files/:id` | Retrieves full metadata for a specific file UUID |
-| `GET` | `/api/files/:id/download` | Streams file safely with `Content-Disposition: attachment` and increments `download_count` |
-| `DELETE` | `/api/files/:id` | Permanently deletes DB record and physical file, invalidating its sharing link |
-| `GET` | `/api/share/:token` | Retrieves public shared file metadata (without internal paths) |
-| `GET` | `/api/share/:token/download` | Downloads a shared file via its unique UUID token and increments `download_count` |
+Frontend API URL is configured with `VITE_API_BASE_URL` in `frontend/.env` (defaults to `http://localhost:8080`).
 
-### Example Responses
+## API
 
-**`GET /api/health`**
-```json
-{
-  "status": "healthy",
-  "service": "FileFlow API",
-  "database": "ok",
-  "storage": "ok",
-  "max_file_size_mb": 100,
-  "max_file_size_bytes": 104857600,
-  "timestamp": "2026-12-04T06:00:00Z"
-}
+Base URL: `http://localhost:8080/api`. Auth endpoints set/clear an HTTP-only `fileflow_auth` cookie, which browser clients send automatically. Registration requires a valid email and a 12–72 byte password.
+
+| Method | Path | Auth | Description |
+|---|---|:---:|---|
+| `GET` | `/health` | No | API, SQLite, storage, and configured limits |
+| `POST` | `/auth/register` | No | Create an account and start a session (`{"email":"…","password":"…"}`) |
+| `POST` | `/auth/login` | No | Authenticate and start a session |
+| `GET` | `/auth/me` | Yes | Current account and storage quota |
+| `POST` | `/auth/logout` | No | Clear the session cookie |
+| `POST` | `/files/upload` | Yes | Multipart upload; use `files` (or legacy `file`) field |
+| `GET` | `/files` | Yes | List own files; supports `search`, `type`, `sort`, `order` |
+| `GET` | `/files/:id` | Yes | Own file metadata |
+| `GET` | `/files/:id/download` | Yes | Download own file |
+| `DELETE` | `/files/:id` | Yes | Delete own file and invalidate its share link |
+| `GET` | `/share/:token` | No | Public share metadata until expiration/deletion |
+| `GET` | `/share/:token/download` | No | Public share download until expiration/deletion |
+
+Supported `type` filters: `all`, `images`, `documents`, `videos`, `audio`, `archives`, `code`, `other`. Sort values: `date`, `size`, `name`, `downloads`; order values: `asc`, `desc`. Upload results include an `expires_at` timestamp when expiration is enabled. Expired files are immediately excluded from APIs, then physically deleted by the cleanup worker.
+
+Example:
+
+```powershell
+$body = @{ email = "you@example.com"; password = "choose-a-long-password" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/auth/register `
+  -ContentType application/json -Body $body -SessionVariable fileflowSession
+Invoke-RestMethod -Uri http://localhost:8080/api/files -WebSession $fileflowSession
 ```
 
-**`POST /api/files/upload` (`201 Created`)**
-```json
-{
-  "message": "Uploaded 1 of 1 file(s)",
-  "uploaded": 1,
-  "failed": 0,
-  "files": [
-    {
-      "id": "b6d9f1b4-8a1c-4a67-9a4a-8c34c543e211",
-      "original_name": "design-spec.pdf",
-      "file_extension": "pdf",
-      "mime_type": "application/pdf",
-      "file_size": 2481920,
-      "share_token": "3a9f0c2e-7b21-4d8a-81be-74d8f440a912",
-      "share_url": "http://localhost:5173/share/3a9f0c2e-7b21-4d8a-81be-74d8f440a912",
-      "download_url": "/api/files/b6d9f1b4-8a1c-4a67-9a4a-8c34c543e211/download",
-      "download_count": 0,
-      "uploaded_at": "2026-12-04T06:01:00Z",
-      "category": "documents"
-    }
-  ]
-}
+## Tests and builds
+
+Run the same checks as CI:
+
+```powershell
+cd backend
+go test ./...
 ```
+
+```powershell
+cd frontend
+npm ci
+npm run build
+```
+
+The backend tests cover password hashing/JWT verification, migration-backed SQLite repositories, category and owner scoping, quotas, expiry cleanup, rate limiting, MIME/content validation, and authenticated/public API flows including uploads, downloads, and deletion.
+
+## License
+
+FileFlow is distributed under the [MIT License](LICENSE).

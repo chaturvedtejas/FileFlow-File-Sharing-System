@@ -18,8 +18,13 @@ import {
   validateClientFile,
 } from '../utils/formatters';
 import { useToast } from '../hooks/useToast';
+import { useAuth } from '../hooks/useAuth';
 
 export default function UploadZone({ onUploadComplete, compact = false }) {
+  const { user } = useAuth();
+  const maxFileSizeMB = user?.max_file_size_bytes
+    ? Math.max(1, Math.ceil(user.max_file_size_bytes / (1024 * 1024)))
+    : MAX_FILE_SIZE_MB;
   const inputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
   const [queue, setQueue] = useState([]);
@@ -37,7 +42,7 @@ export default function UploadZone({ onUploadComplete, compact = false }) {
     if (incoming.length === 0) return;
 
     const newEntries = incoming.map((file) => {
-      const validation = validateClientFile(file);
+      const validation = validateClientFile(file, maxFileSizeMB);
       return {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
         file,
@@ -208,7 +213,7 @@ export default function UploadZone({ onUploadComplete, compact = false }) {
           </h3>
           <p className="mt-1.5 text-sm text-zinc-400 max-w-md">
             Or click to browse from your computer. Supports multiple files up to{' '}
-            <span className="text-zinc-200 font-medium">{MAX_FILE_SIZE_MB} MB</span> each.
+            <span className="text-zinc-200 font-medium">{maxFileSizeMB} MB</span> each.
           </p>
 
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">

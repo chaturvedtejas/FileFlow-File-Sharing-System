@@ -57,15 +57,16 @@ export function getFileExtension(filename) {
   return parts[parts.length - 1].toLowerCase().trim();
 }
 
-export function validateClientFile(file) {
+export function validateClientFile(file, maxFileSizeMB = MAX_FILE_SIZE_MB) {
   if (!file) return { valid: false, error: 'Invalid file' };
   if (file.size <= 0) {
     return { valid: false, error: 'File is empty (0 bytes)' };
   }
-  if (file.size > MAX_FILE_SIZE_BYTES) {
+  const maxBytes = maxFileSizeMB * 1024 * 1024;
+  if (file.size > maxBytes) {
     return {
       valid: false,
-      error: `Exceeds ${MAX_FILE_SIZE_MB} MB limit (${formatBytes(file.size)})`,
+      error: `Exceeds ${maxFileSizeMB} MB limit (${formatBytes(file.size)})`,
     };
   }
   const ext = getFileExtension(file.name);

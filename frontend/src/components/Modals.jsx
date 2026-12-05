@@ -140,6 +140,15 @@ export function FileDetailsModal({ file, onClose, onDelete, onRefresh }) {
             </div>
             <p className="mt-1 text-sm font-medium text-zinc-100">{file.download_count}</p>
           </div>
+          {file.expires_at && (
+            <div className="col-span-2 rounded-xl border border-white/[0.06] bg-[#0B0C11] p-3">
+              <div className="flex items-center gap-1.5 text-xs text-zinc-400">
+                <Calendar className="h-3.5 w-3.5" />
+                Expires
+              </div>
+              <p className="mt-1 text-xs font-medium text-zinc-100">{formatDate(file.expires_at)}</p>
+            </div>
+          )}
         </div>
 
         <div className="space-y-1.5">

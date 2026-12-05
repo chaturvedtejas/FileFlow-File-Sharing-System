@@ -27,6 +27,7 @@ func CORS(allowedOrigins []string) gin.HandlerFunc {
 		} else if origin != "" && allowedMap[origin] {
 			c.Header("Access-Control-Allow-Origin", origin)
 			c.Header("Vary", "Origin")
+			c.Header("Access-Control-Allow-Credentials", "true")
 		}
 
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")

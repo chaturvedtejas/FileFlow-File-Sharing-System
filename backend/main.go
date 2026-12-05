@@ -3,14 +3,11 @@ package main
 import (
 	"log"
 	"os"
+	"time"
 
 	"fileflow/config"
 	"fileflow/database"
-	"fileflow/handlers"
-	"fileflow/middleware"
-	"fileflow/services"
-
-	"github.com/gin-gonic/gin"
+	"fileflow/server"
 )
 
 func main() {
@@ -18,8 +15,6 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to load config: %v", err)
 	}
-
-	gin.SetMode(cfg.GinMode)
 
 	if err := os.MkdirAll(cfg.UploadDir, 0o750); err != nil {
 		log.Fatalf("failed to create upload directory: %v", err)
@@ -31,40 +26,19 @@ func main() {
 	}
 	defer db.Close()
 
-	fileRepo := database.NewFileRepository(db)
-	fileService := services.NewFileService(fileRepo, cfg)
-
-	healthHandler := handlers.NewHealthHandler(db, fileService, cfg)
-	fileHandler := handlers.NewFileHandler(fileService)
-	shareHandler := handlers.NewShareHandler(fileService)
-
-	router := gin.New()
-	router.Use(gin.Logger(), gin.Recovery())
-	router.Use(middleware.SecurityHeaders())
-	router.Use(middleware.CORS(cfg.CORSAllowedOrigins))
-
-	// Limit multipart memory buffer to 32 MB; larger uploads stream cleanly via temp files.
-	router.MaxMultipartMemory = 32 << 20
-
-	api := router.Group("/api")
-	{
-		api.GET("/health", healthHandler.Check)
-
-		files := api.Group("/files")
-		{
-			files.POST("/upload", fileHandler.Upload)
-			files.GET("", fileHandler.List)
-			files.GET("/:id", fileHandler.GetByID)
-			files.GET("/:id/download", fileHandler.Download)
-			files.DELETE("/:id", fileHandler.Delete)
-		}
-
-		share := api.Group("/share")
-		{
-			share.GET("/:token", shareHandler.GetInfo)
-			share.GET("/:token/download", shareHandler.Download)
-		}
+	router, fileService := server.NewRouter(cfg, db)
+	if err := fileService.CleanupExpiredFiles(); err != nil {
+		log.Printf("initial expired-file cleanup failed: %v", err)
 	}
+	go func() {
+		ticker := time.NewTicker(time.Duration(cfg.CleanupIntervalMinutes) * time.Minute)
+		defer ticker.Stop()
+		for range ticker.C {
+			if err := fileService.CleanupExpiredFiles(); err != nil {
+				log.Printf("expired-file cleanup failed: %v", err)
+			}
+		}
+	}()
 
 	addr := ":" + cfg.Port
 	log.Printf("FileFlow backend listening on http://localhost%s (uploads: %s, db: %s)", addr, cfg.UploadDir, cfg.DBPath)

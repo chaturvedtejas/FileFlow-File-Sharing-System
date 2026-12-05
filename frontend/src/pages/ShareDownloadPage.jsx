@@ -125,6 +125,15 @@ export default function ShareDownloadPage() {
                   {formatBytes(file.file_size)}
                 </p>
               </div>
+              {file.expires_at && (
+                <div className="col-span-2 rounded-2xl border border-white/[0.06] bg-[#0B0C11] p-3.5">
+                  <div className="flex items-center gap-1.5 text-xs text-zinc-400">
+                    <Calendar className="h-3.5 w-3.5" />
+                    Link expires
+                  </div>
+                  <p className="mt-1 text-xs font-medium text-zinc-200">{formatDate(file.expires_at)}</p>
+                </div>
+              )}
               <div className="rounded-2xl border border-white/[0.06] bg-[#0B0C11] p-3.5">
                 <div className="flex items-center gap-1.5 text-xs text-zinc-400">
                   <FileType className="h-3.5 w-3.5" />

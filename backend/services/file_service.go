@@ -35,12 +35,18 @@ func NewFileService(repo *database.FileRepository, cfg *config.Config) *FileServ
 }
 
 // UploadFile validates, stores on disk, and persists metadata for a single uploaded file.
-func (s *FileService) UploadFile(fh *multipart.FileHeader) (*models.FileResponse, error) {
+func (s *FileService) UploadFile(fh *multipart.FileHeader, ownerID string) (*models.FileResponse, error) {
 	if fh == nil {
 		return nil, utils.ErrEmptyFile
 	}
-	if fh.Size > s.cfg.MaxFileSizeBytes {
-		return nil, fmt.Errorf("%w (max %d MB)", utils.ErrFileTooLarge, s.cfg.MaxFileSizeMB)
+	maxFileBytes := s.cfg.MaxUserFileSizeBytes
+	maxFileMB := s.cfg.MaxUserFileSizeMB
+	if maxFileBytes <= 0 || maxFileBytes > s.cfg.MaxFileSizeBytes {
+		maxFileBytes = s.cfg.MaxFileSizeBytes
+		maxFileMB = s.cfg.MaxFileSizeMB
+	}
+	if fh.Size > maxFileBytes {
+		return nil, fmt.Errorf("%w (max %d MB)", utils.ErrFileTooLarge, maxFileMB)
 	}
 
 	sanitizedName := utils.SanitizeFilename(fh.Filename)
@@ -62,7 +68,7 @@ func (s *FileService) UploadFile(fh *multipart.FileHeader) (*models.FileResponse
 	}
 
 	declaredMime := fh.Header.Get("Content-Type")
-	ext, safeMime, err := utils.ValidateFile(sanitizedName, declaredMime, headerSample, fh.Size, s.cfg.MaxFileSizeBytes)
+	ext, safeMime, err := utils.ValidateFile(sanitizedName, declaredMime, headerSample, fh.Size, maxFileBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +86,7 @@ func (s *FileService) UploadFile(fh *multipart.FileHeader) (*models.FileResponse
 		return nil, err
 	}
 
-	tmpFile, err := os.CreateTemp(s.cfg.UploadDir, "upload-*")
+	tmpFile, err := os.CreateTemp(s.cfg.UploadDir, "upload-*"+ext)
 	if err != nil {
 		return nil, fmt.Errorf("create temp upload file: %w", err)
 	}
@@ -98,7 +104,7 @@ func (s *FileService) UploadFile(fh *multipart.FileHeader) (*models.FileResponse
 	}
 
 	// Enforce hard limit on actual stream bytes read (+1 byte sentinel).
-	remainingLimit := s.cfg.MaxFileSizeBytes - int64(n) + 1
+	remainingLimit := maxFileBytes - int64(n) + 1
 	limitedReader := io.LimitReader(src, remainingLimit)
 	copied, err := io.Copy(tmpFile, limitedReader)
 	if err != nil {
@@ -106,8 +112,8 @@ func (s *FileService) UploadFile(fh *multipart.FileHeader) (*models.FileResponse
 	}
 
 	actualSize := int64(n) + copied
-	if actualSize > s.cfg.MaxFileSizeBytes {
-		return nil, fmt.Errorf("%w (max %d MB)", utils.ErrFileTooLarge, s.cfg.MaxFileSizeMB)
+	if actualSize > maxFileBytes {
+		return nil, fmt.Errorf("%w (max %d MB)", utils.ErrFileTooLarge, maxFileMB)
 	}
 	if actualSize <= 0 {
 		return nil, utils.ErrEmptyFile
@@ -117,6 +123,10 @@ func (s *FileService) UploadFile(fh *multipart.FileHeader) (*models.FileResponse
 		return nil, fmt.Errorf("close temp upload file: %w", err)
 	}
 
+	if err := utils.ValidateFileContent(tmpPath); err != nil {
+		return nil, err
+	}
+
 	if err := os.Rename(tmpPath, destPath); err != nil {
 		return nil, fmt.Errorf("finalize stored file: %w", err)
 	}
@@ -124,6 +134,7 @@ func (s *FileService) UploadFile(fh *multipart.FileHeader) (*models.FileResponse
 
 	record := &models.FileRecord{
 		ID:            fileID,
+		OwnerID:       ownerID,
 		OriginalName:  sanitizedName,
 		StoredName:    storedName,
 		FileExtension: strings.TrimPrefix(ext, "."),
@@ -133,8 +144,12 @@ func (s *FileService) UploadFile(fh *multipart.FileHeader) (*models.FileResponse
 		DownloadCount: 0,
 		UploadedAt:    time.Now().UTC(),
 	}
+	if s.cfg.FileExpirationHours > 0 {
+		expiresAt := record.UploadedAt.Add(time.Duration(s.cfg.FileExpirationHours) * time.Hour)
+		record.ExpiresAt = &expiresAt
+	}
 
-	if err := s.repo.Create(record); err != nil {
+	if err := s.repo.CreateWithStorageLimit(record, s.cfg.MaxUserStorageBytes); err != nil {
 		_ = os.Remove(destPath)
 		return nil, fmt.Errorf("save file metadata: %w", err)
 	}
@@ -157,11 +172,11 @@ func (s *FileService) ListFiles(q models.ListFilesQuery) ([]models.FileResponse,
 }
 
 // GetFile returns metadata for a single file by UUID.
-func (s *FileService) GetFile(id string) (*models.FileResponse, error) {
+func (s *FileService) GetFile(id, ownerID string) (*models.FileResponse, error) {
 	if !utils.ValidateUUID(id) {
 		return nil, ErrInvalidIdentifier
 	}
-	record, err := s.repo.GetByID(id)
+	record, err := s.repo.GetByIDForOwner(id, ownerID)
 	if err != nil {
 		return nil, err
 	}
@@ -170,11 +185,11 @@ func (s *FileService) GetFile(id string) (*models.FileResponse, error) {
 }
 
 // PrepareDownloadByID validates the file and storage path and increments download count.
-func (s *FileService) PrepareDownloadByID(id string) (*models.FileRecord, string, error) {
+func (s *FileService) PrepareDownloadByID(id, ownerID string) (*models.FileRecord, string, error) {
 	if !utils.ValidateUUID(id) {
 		return nil, "", ErrInvalidIdentifier
 	}
-	record, err := s.repo.GetByID(id)
+	record, err := s.repo.GetByIDForOwner(id, ownerID)
 	if err != nil {
 		return nil, "", err
 	}
@@ -209,6 +224,7 @@ func (s *FileService) GetSharedFile(token string) (*models.SharedFileInfo, error
 		ShareToken:    record.ShareToken,
 		DownloadCount: record.DownloadCount,
 		UploadedAt:    record.UploadedAt,
+		ExpiresAt:     record.ExpiresAt,
 		Category:      utils.ClassifyExtension("." + record.FileExtension),
 	}, nil
 }
@@ -226,11 +242,11 @@ func (s *FileService) PrepareDownloadByShareToken(token string) (*models.FileRec
 }
 
 // DeleteFile deletes the database record and physical file for the given ID.
-func (s *FileService) DeleteFile(id string) error {
+func (s *FileService) DeleteFile(id, ownerID string) error {
 	if !utils.ValidateUUID(id) {
 		return ErrInvalidIdentifier
 	}
-	record, err := s.repo.GetByID(id)
+	record, err := s.repo.GetByIDForOwner(id, ownerID)
 	if err != nil {
 		return err
 	}
@@ -238,7 +254,7 @@ func (s *FileService) DeleteFile(id string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.repo.Delete(id); err != nil {
+	if err := s.repo.DeleteForOwner(id, ownerID); err != nil {
 		return err
 	}
 	if err := os.Remove(safePath); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -283,7 +299,27 @@ func (s *FileService) toFileResponse(r *models.FileRecord) models.FileResponse {
 		DownloadCount: r.DownloadCount,
 		UploadedAt:    r.UploadedAt,
 		Category:      utils.ClassifyExtension(extWithDot),
+		ExpiresAt:     r.ExpiresAt,
 	}
+}
+
+func (s *FileService) CleanupExpiredFiles() error {
+	storedNames, err := s.repo.CleanupExpired(time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	var cleanupErrors []error
+	for _, storedName := range storedNames {
+		safePath, err := utils.ResolveSafeUploadPath(s.cfg.UploadDir, storedName)
+		if err != nil {
+			cleanupErrors = append(cleanupErrors, err)
+			continue
+		}
+		if err := os.Remove(safePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			cleanupErrors = append(cleanupErrors, fmt.Errorf("remove expired file %q: %w", storedName, err))
+		}
+	}
+	return errors.Join(cleanupErrors...)
 }
 
 // CheckStorageWritable verifies the uploads directory exists and is writable.

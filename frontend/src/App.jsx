@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
 import ToastContainer from './components/ToastContainer';
@@ -15,7 +15,9 @@ import SharedFilesPage from './pages/SharedFilesPage';
 import StoragePage from './pages/StoragePage';
 import SettingsPage from './pages/SettingsPage';
 import ShareDownloadPage from './pages/ShareDownloadPage';
+import AuthPage from './pages/AuthPage';
 import { ToastProvider, useToast } from './hooks/useToast';
+import { AuthProvider, useAuth } from './hooks/useAuth';
 import { useFiles } from './hooks/useFiles';
 import { deleteFileById, getErrorMessage } from './services/api';
 
@@ -44,6 +46,8 @@ const PAGE_META = {
 
 function DashboardShell() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
   const { files, stats, filters, loading, error, updateFilter, refresh } = useFiles();
   const { addToast } = useToast();
 
@@ -80,6 +84,19 @@ function DashboardShell() {
     }
   };
 
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigate('/login', { replace: true });
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Sign out failed',
+        description: getErrorMessage(err, 'Could not end the session.'),
+      });
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#090A0F] text-zinc-100 flex">
       <Sidebar
@@ -96,6 +113,8 @@ function DashboardShell() {
           onOpenMobileNav={() => setMobileNavOpen(true)}
           pageTitle={meta.title}
           pageSubtitle={meta.subtitle}
+          userEmail={user?.email}
+          onLogout={handleLogout}
         />
 
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl w-full mx-auto">
@@ -159,7 +178,7 @@ function DashboardShell() {
                 />
               }
             />
-            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/settings" element={<SettingsPage user={user} />} />
           </Routes>
         </main>
       </div>
@@ -189,16 +208,30 @@ function DashboardShell() {
   );
 }
 
+function ProtectedDashboard() {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+  if (loading) {
+    return <div className="min-h-screen grid place-items-center bg-[#090A0F] text-zinc-400">Checking session…</div>;
+  }
+  if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
+  return <DashboardShell />;
+}
+
 export default function App() {
   return (
     <ToastProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/share/:token" element={<ShareDownloadPage />} />
-          <Route path="/*" element={<DashboardShell />} />
-        </Routes>
-      </BrowserRouter>
-      <ToastContainer />
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/share/:token" element={<ShareDownloadPage />} />
+            <Route path="/login" element={<AuthPage mode="login" />} />
+            <Route path="/register" element={<AuthPage mode="register" />} />
+            <Route path="/*" element={<ProtectedDashboard />} />
+          </Routes>
+        </BrowserRouter>
+        <ToastContainer />
+      </AuthProvider>
     </ToastProvider>
   );
 }

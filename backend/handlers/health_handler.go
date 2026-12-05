@@ -43,12 +43,19 @@ func (h *HealthHandler) Check(c *gin.Context) {
 	}
 
 	c.JSON(code, gin.H{
-		"status":             overall,
-		"service":            "FileFlow API",
-		"database":           dbStatus,
-		"storage":            storageStatus,
-		"max_file_size_mb":   h.cfg.MaxFileSizeMB,
-		"max_file_size_bytes": h.cfg.MaxFileSizeBytes,
-		"timestamp":          time.Now().UTC().Format(time.RFC3339),
+		"status":                         overall,
+		"service":                        "FileFlow API",
+		"database":                       dbStatus,
+		"storage":                        storageStatus,
+		"max_file_size_mb":               h.cfg.MaxFileSizeMB,
+		"max_file_size_bytes":            h.cfg.MaxFileSizeBytes,
+		"max_user_storage_mb":            h.cfg.MaxUserStorageMB,
+		"max_user_file_size_mb":          h.cfg.MaxUserFileSizeMB,
+		"file_expiration_hours":          h.cfg.FileExpirationHours,
+		"cleanup_interval_minutes":       h.cfg.CleanupIntervalMinutes,
+		"auth_rate_limit_per_minute":     h.cfg.AuthRateLimitPerMinute,
+		"upload_rate_limit_per_minute":   h.cfg.UploadRateLimitPerMinute,
+		"download_rate_limit_per_minute": h.cfg.DownloadRateLimitPerMinute,
+		"timestamp":                      time.Now().UTC().Format(time.RFC3339),
 	})
 }

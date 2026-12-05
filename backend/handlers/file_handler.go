@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"fileflow/database"
+	"fileflow/middleware"
 	"fileflow/models"
 	"fileflow/services"
 	"fileflow/utils"
@@ -55,7 +56,7 @@ func (h *FileHandler) Upload(c *gin.Context) {
 
 	for _, fh := range headers {
 		safeName := utils.SanitizeFilename(fh.Filename)
-		fileResp, uploadErr := h.svc.UploadFile(fh)
+		fileResp, uploadErr := h.svc.UploadFile(fh, middleware.AuthenticatedUserID(c))
 		if uploadErr != nil {
 			failedCount++
 			results = append(results, models.UploadResultItem{
@@ -77,7 +78,7 @@ func (h *FileHandler) Upload(c *gin.Context) {
 	if len(uploaded) == 0 {
 		status := http.StatusBadRequest
 		if len(results) == 1 {
-			if strings.Contains(results[0].Error, "maximum allowed size") {
+			if strings.Contains(results[0].Error, "maximum allowed size") || strings.Contains(results[0].Error, database.ErrStorageQuotaExceeded.Error()) {
 				status = http.StatusRequestEntityTooLarge
 			}
 		}
@@ -90,11 +91,11 @@ func (h *FileHandler) Upload(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusCreated, gin.H{
-		"message":      fmt.Sprintf("Uploaded %d of %d file(s)", len(uploaded), len(headers)),
-		"uploaded":     len(uploaded),
-		"failed":       failedCount,
-		"files":        uploaded,
-		"results":      results,
+		"message":  fmt.Sprintf("Uploaded %d of %d file(s)", len(uploaded), len(headers)),
+		"uploaded": len(uploaded),
+		"failed":   failedCount,
+		"files":    uploaded,
+		"results":  results,
 	})
 }
 
@@ -105,6 +106,7 @@ func (h *FileHandler) List(c *gin.Context) {
 		Category: c.Query("type"),
 		SortBy:   c.Query("sort"),
 		Order:    c.Query("order"),
+		OwnerID:  middleware.AuthenticatedUserID(c),
 	}
 
 	files, stats, err := h.svc.ListFiles(query)
@@ -123,7 +125,7 @@ func (h *FileHandler) List(c *gin.Context) {
 
 // GetByID handles GET /api/files/:id.
 func (h *FileHandler) GetByID(c *gin.Context) {
-	file, err := h.svc.GetFile(c.Param("id"))
+	file, err := h.svc.GetFile(c.Param("id"), middleware.AuthenticatedUserID(c))
 	if err != nil {
 		respondServiceError(c, err)
 		return
@@ -135,7 +137,7 @@ func (h *FileHandler) GetByID(c *gin.Context) {
 
 // Download handles GET /api/files/:id/download.
 func (h *FileHandler) Download(c *gin.Context) {
-	record, safePath, err := h.svc.PrepareDownloadByID(c.Param("id"))
+	record, safePath, err := h.svc.PrepareDownloadByID(c.Param("id"), middleware.AuthenticatedUserID(c))
 	if err != nil {
 		respondServiceError(c, err)
 		return
@@ -146,7 +148,7 @@ func (h *FileHandler) Download(c *gin.Context) {
 // Delete handles DELETE /api/files/:id.
 func (h *FileHandler) Delete(c *gin.Context) {
 	id := c.Param("id")
-	if err := h.svc.DeleteFile(id); err != nil {
+	if err := h.svc.DeleteFile(id, middleware.AuthenticatedUserID(c)); err != nil {
 		respondServiceError(c, err)
 		return
 	}

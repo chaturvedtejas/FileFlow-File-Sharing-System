@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Activity, CheckCircle2, AlertCircle, RefreshCw, Shield, Server } from 'lucide-react';
 import { checkHealth, getErrorMessage } from '../services/api';
 
-export default function SettingsPage() {
+export default function SettingsPage({ user }) {
   const [health, setHealth] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -103,7 +103,25 @@ export default function SettingsPage() {
           <li className="flex items-center justify-between rounded-xl border border-white/[0.05] bg-[#0B0C11] px-4 py-3">
             <span className="text-zinc-400">Maximum Upload File Size</span>
             <span className="font-mono font-medium text-zinc-100">
-              {health?.max_file_size_mb ?? 100} MB per file
+              {health?.max_user_file_size_mb ?? health?.max_file_size_mb ?? 100} MB per file
+            </span>
+          </li>
+          <li className="flex items-center justify-between rounded-xl border border-white/[0.05] bg-[#0B0C11] px-4 py-3">
+            <span className="text-zinc-400">Account Storage Used</span>
+            <span className="font-mono font-medium text-zinc-100">
+              {formatBytes(user?.storage_used || 0)} / {formatBytes(user?.max_storage_bytes || 0)}
+            </span>
+          </li>
+          <li className="flex items-center justify-between rounded-xl border border-white/[0.05] bg-[#0B0C11] px-4 py-3">
+            <span className="text-zinc-400">File & Share Expiration</span>
+            <span className="font-mono text-zinc-200">
+              {!health || health.file_expiration_hours === 0 ? 'Disabled' : `${health.file_expiration_hours} hours`}
+            </span>
+          </li>
+          <li className="flex items-center justify-between rounded-xl border border-white/[0.05] bg-[#0B0C11] px-4 py-3">
+            <span className="text-zinc-400">Request Rate Limits</span>
+            <span className="font-mono text-zinc-200">
+              Auth {health?.auth_rate_limit_per_minute ?? '—'} · Upload {health?.upload_rate_limit_per_minute ?? '—'} · Download {health?.download_rate_limit_per_minute ?? '—'} / min
             </span>
           </li>
           <li className="flex items-center justify-between rounded-xl border border-white/[0.05] bg-[#0B0C11] px-4 py-3">
@@ -122,4 +140,11 @@ export default function SettingsPage() {
       </div>
     </div>
   );
+}
+
+function formatBytes(bytes) {
+  if (!bytes) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  return `${(bytes / (1024 ** index)).toFixed(index ? 1 : 0)} ${units[index]}`;
 }
