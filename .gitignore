@@ -1,0 +1,21 @@
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Backend
+backend/uploads/*
+!backend/uploads/.gitkeep
+backend/*.db
+backend/*.db-wal
+backend/*.db-shm
+backend/.env
+backend/fileflow.exe
+backend/fileflow
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.local
