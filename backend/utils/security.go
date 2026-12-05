@@ -268,6 +268,7 @@ func ValidateUUID(id string) bool {
 // ClassifyExtension maps a file extension to a UI/filtering category.
 func ClassifyExtension(ext string) string {
 	lower := strings.ToLower(strings.TrimSpace(ext))
+	lower = "." + strings.TrimPrefix(lower, ".")
 	for cat, exts := range categoryExtensions {
 		for _, candidate := range exts {
 			if lower == candidate {

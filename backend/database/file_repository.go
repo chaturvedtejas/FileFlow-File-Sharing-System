@@ -91,7 +91,7 @@ func (r *FileRepository) List(q models.ListFilesQuery) ([]models.FileRecord, mod
 			placeholders := make([]string, len(exts))
 			for i, ext := range exts {
 				placeholders[i] = "?"
-				args = append(args, ext)
+				args = append(args, strings.TrimPrefix(strings.ToLower(ext), "."))
 			}
 			conditions = append(conditions, fmt.Sprintf("LOWER(file_extension) IN (%s)", strings.Join(placeholders, ",")))
 		} else if cat == "other" {
@@ -100,7 +100,7 @@ func (r *FileRepository) List(q models.ListFilesQuery) ([]models.FileRecord, mod
 				placeholders := make([]string, len(known))
 				for i, ext := range known {
 					placeholders[i] = "?"
-					args = append(args, ext)
+					args = append(args, strings.TrimPrefix(strings.ToLower(ext), "."))
 				}
 				conditions = append(conditions, fmt.Sprintf("LOWER(file_extension) NOT IN (%s)", strings.Join(placeholders, ",")))
 			}
